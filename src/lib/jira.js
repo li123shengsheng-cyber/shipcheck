@@ -2,7 +2,11 @@
  * ShipCheck — Jira REST access via Forge's product API (asUser).
  * All functions return normalized issues (see src/lib/analyze.js).
  */
-import api, { route } from '@forge/api';
+// NOTE: use named imports only. The Forge function bundler resolves the
+// default export of CJS packages to a namespace object, which broke
+// `new Resolver()` in src/index.js ("out_namespaceObject is not a
+// constructor"). `asUser` (named) is identical to `api.asUser` (default).
+import { asUser, route } from '@forge/api';
 import { normalizeIssue } from './analyze.js';
 
 const FIELDS = [
@@ -13,7 +17,7 @@ const FIELDS = [
 
 /** POST /rest/api/3/search/jql — the current Jira search endpoint. */
 async function searchJql(jql, maxResults = 100) {
-  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+  const res = await asUser().requestJira(route`/rest/api/3/search/jql`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ jql, fields: FIELDS.split(','), maxResults }),
@@ -27,7 +31,7 @@ async function searchJql(jql, maxResults = 100) {
 }
 
 export async function fetchProjects() {
-  const res = await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=100`, {
+  const res = await asUser().requestJira(route`/rest/api/3/project/search?maxResults=100`, {
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) throw new Error(`Failed to list projects (${res.status})`);
@@ -36,7 +40,7 @@ export async function fetchProjects() {
 }
 
 export async function fetchProjectVersions(projectKey) {
-  const res = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}/versions`, {
+  const res = await asUser().requestJira(route`/rest/api/3/project/${projectKey}/versions`, {
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) return [];
@@ -54,7 +58,7 @@ export async function fetchProjectIssues(projectKey, version = '') {
 }
 
 export async function fetchIssue(key) {
-  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}`, {
+  const res = await asUser().requestJira(route`/rest/api/3/issue/${key}`, {
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) throw new Error(`Failed to load issue ${key} (${res.status})`);

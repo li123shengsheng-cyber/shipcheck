@@ -4,7 +4,7 @@
  * - `getReadinessAction` / `listBlockersAction` / `listOverloadedAction`:
  *   Rovo agent actions (GET only, read live Jira data, no writes, no LLM calls).
  */
-import Resolver from '@forge/resolver';
+import { makeResolver } from '@forge/resolver';
 import {
   computeReadiness, findBlockerChains, findStale,
   workloadByAssignee, standupDigest, issueRisk,
@@ -13,37 +13,36 @@ import {
   fetchProjects, fetchProjectVersions, fetchProjectIssues, fetchProjectIssueContext,
 } from './lib/jira.js';
 
-const resolver = new Resolver();
+// NOTE: use makeResolver (named export), NOT `new Resolver()` (default export).
+// The Forge function bundler resolves the default export of @forge/resolver to
+// a namespace object, so `new Resolver()` throws
+// "out_namespaceObject is not a constructor" at module load and every
+// invocation fails. Named imports resolve by property access and work.
+export const handler = makeResolver({
+  getProjects: async () => fetchProjects(),
 
-resolver.define('getProjects', async () => {
-  return fetchProjects();
+  getVersions: async ({ payload }) => fetchProjectVersions(payload.projectKey),
+
+  getReadiness: async ({ payload }) => {
+    const { projectKey, version } = payload;
+    const issues = await fetchProjectIssues(projectKey, version || '');
+    const now = new Date();
+    return {
+      projectKey,
+      version: version || null,
+      readiness: computeReadiness(issues, now),
+      blockers: findBlockerChains(issues),
+      stale: findStale(issues, now),
+      workload: workloadByAssignee(issues),
+      digest: standupDigest(issues, now),
+    };
+  },
+
+  getIssueRisk: async ({ payload }) => {
+    const { issue, siblings } = await fetchProjectIssueContext(payload.issueKey);
+    return issueRisk(issue, siblings);
+  },
 });
-
-resolver.define('getVersions', async ({ payload }) => {
-  return fetchProjectVersions(payload.projectKey);
-});
-
-resolver.define('getReadiness', async ({ payload }) => {
-  const { projectKey, version } = payload;
-  const issues = await fetchProjectIssues(projectKey, version || '');
-  const now = new Date();
-  return {
-    projectKey,
-    version: version || null,
-    readiness: computeReadiness(issues, now),
-    blockers: findBlockerChains(issues),
-    stale: findStale(issues, now),
-    workload: workloadByAssignee(issues),
-    digest: standupDigest(issues, now),
-  };
-});
-
-resolver.define('getIssueRisk', async ({ payload }) => {
-  const { issue, siblings } = await fetchProjectIssueContext(payload.issueKey);
-  return issueRisk(issue, siblings);
-});
-
-export const handler = resolver.getDefinitions();
 
 /** Shared by the Rovo actions: load + normalize a project's issues. */
 async function loadScope(payload) {
