@@ -17,7 +17,8 @@ modules:
   rovo:agent:
     - key: shipcheck-agent
       name: ShipCheck Agent
-      description: Ask whether a release is ready to ship, what is blocking it, and who is overloaded — answers come from live Jira data.
+      description: Ask whether a release is ready to ship, what is blocking it, and
+        who is overloaded — answers come from live Jira data.
       prompt: |
         You are ShipCheck, a release-readiness assistant for software teams.
         Answer questions about whether a release is ready to ship using ONLY the
@@ -44,7 +45,8 @@ modules:
       description: >
         Returns the release-readiness score (0-100), band (On track / At risk /
         Off track), and counts of done, blocked, overdue, unestimated and
-        unassigned issues for a Jira project, optionally scoped to one fix version.
+        unassigned issues for a Jira project, optionally scoped to one fix
+        version.
       inputs:
         projectKey:
           title: Project key
@@ -61,8 +63,8 @@ modules:
       function: listBlockersAction
       actionVerb: GET
       description: >
-        Lists the open issues blocked by unfinished work in a Jira project,
-        with each blocker's chain depth and root blocker.
+        Lists the open issues blocked by unfinished work in a Jira project, with
+        each blocker's chain depth and root blocker.
       inputs:
         projectKey:
           title: Project key
@@ -79,8 +81,8 @@ modules:
       function: listOverloadedAction
       actionVerb: GET
       description: >
-        Lists assignees with more open work than the overload threshold
-        (more than 5 open issues or more than 20 story points) in a Jira project.
+        Lists assignees with more open work than the overload threshold (more
+        than 5 open issues or more than 20 story points) in a Jira project.
       inputs:
         projectKey:
           title: Project key
@@ -110,6 +112,4 @@ app:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
-  # PLACEHOLDER ARI — replaced by `forge create` / `forge register` after `forge login`.
-  # Do not ship this id; the real app ARI is assigned when the app is registered.
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/a0049b37-c0c4-4a1c-9f9b-b9fe0c585051
