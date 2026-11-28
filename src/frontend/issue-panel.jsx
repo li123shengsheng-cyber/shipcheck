@@ -49,7 +49,7 @@ const App = () => {
       {loading && <Spinner size="small" label="Loading risk data" />}
       {!loading && risk && (
         <Stack space="space.100">
-          <Text><strong>{risk.key}</strong> — {risk.summary} ({risk.status})</Text>
+          <Text>{risk.key} — {risk.summary} ({risk.status})</Text>
           {risk.flags.map((f, i) => (
             <Stack key={i} space="space.050">
               <Lozenge appearance={levelAppearance(f.level)}>{f.level === 'none' ? 'clear' : f.level}</Lozenge>

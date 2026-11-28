@@ -8,11 +8,14 @@ import ForgeReconciler, {
   SectionMessage, Select, Spinner, Stack, Text,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { useProductContext } from '@forge/react';
 
 const bandAppearance = (band) =>
   band === 'On track' ? 'success' : band === 'At risk' ? 'warning' : band === 'Off track' ? 'removed' : 'default';
 
 const App = () => {
+  const context = useProductContext();
+  const contextProjectKey = context?.extension?.project?.key || '';
   const [projects, setProjects] = useState([]);
   const [projectKey, setProjectKey] = useState('');
   const [versions, setVersions] = useState([]);
@@ -24,7 +27,14 @@ const App = () => {
   useEffect(() => {
     invoke('getProjects').then((list) => {
       setProjects(list || []);
-      if (list && list.length > 0) setProjectKey(list[0].key);
+      if (list && list.length > 0) {
+        // Default to the project this page was opened from (e.g. MOBL),
+        // falling back to the first project in the list.
+        const preferred = contextProjectKey && list.some((p) => p.key === contextProjectKey)
+          ? contextProjectKey
+          : list[0].key;
+        setProjectKey(preferred);
+      }
     }).catch((e) => setError(`Could not list projects: ${e.message || e}`));
   }, []);
 
@@ -50,14 +60,22 @@ const App = () => {
       .catch((e) => { setError(`Could not load readiness data: ${e.message || e}`); setLoading(false); });
   };
 
-  const onVersionChange = (e) => {
-    const v = e.target.value;
+  // NOTE: @forge/react Select is Atlaskit Select (react-select). onChange
+  // receives the selected OPTION object { label, value } (or null), NOT a DOM
+  // event — `e.target.value` is undefined and the selector silently did
+  // nothing. `value` must also be the option object, not a plain string.
+  const onVersionChange = (v) => {
     setVersion(v);
     setLoading(true);
     invoke('getReadiness', { projectKey, version: v })
       .then((d) => { setData(d); setLoading(false); })
       .catch((err) => { setError(`Could not load readiness data: ${err.message || err}`); setLoading(false); });
   };
+
+  const projectOptions = (projects || []).map((p) => ({ label: `${p.name} (${p.key})`, value: p.key }));
+  const selectedProject = projectOptions.find((o) => o.value === projectKey) || null;
+  const versionOptions = [{ label: 'All versions', value: '' }, ...versions.map((v) => ({ label: v.name, value: v.name }))];
+  const selectedVersion = versionOptions.find((o) => o.value === version) || versionOptions[0];
 
   const r = data?.readiness;
   return (
@@ -69,17 +87,17 @@ const App = () => {
         <Box>
           <Select
             label="Project"
-            value={projectKey}
-            options={(projects || []).map((p) => ({ label: `${p.name} (${p.key})`, value: p.key }))}
-            onChange={(e) => setProjectKey(e.target.value)}
+            value={selectedProject}
+            options={projectOptions}
+            onChange={(opt) => { if (opt) setProjectKey(opt.value); }}
           />
         </Box>
         <Box>
           <Select
             label="Fix version"
-            value={version}
-            options={[{ label: 'All versions', value: '' }, ...versions.map((v) => ({ label: v.name, value: v.name }))]}
-            onChange={onVersionChange}
+            value={selectedVersion}
+            options={versionOptions}
+            onChange={(opt) => onVersionChange(opt ? opt.value : '')}
           />
         </Box>
         <Button appearance="primary" onClick={refresh}>Refresh</Button>
