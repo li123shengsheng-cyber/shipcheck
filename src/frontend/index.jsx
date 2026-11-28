@@ -15,9 +15,13 @@ const bandAppearance = (band) =>
 
 const App = () => {
   const context = useProductContext();
-  const contextProjectKey = context?.extension?.project?.key || '';
+  // Project key for the page this app was opened from. useProductContext can
+  // return undefined on the first render, so this is applied by a watching
+  // effect below (same pattern as the issue panel), not only at mount.
+  const contextProjectKey = context?.extension?.project?.key || context?.extension?.projectKey || '';
   const [projects, setProjects] = useState([]);
   const [projectKey, setProjectKey] = useState('');
+  const [userPicked, setUserPicked] = useState(false);
   const [versions, setVersions] = useState([]);
   const [version, setVersion] = useState('');
   const [data, setData] = useState(null);
@@ -37,6 +41,15 @@ const App = () => {
       }
     }).catch((e) => setError(`Could not list projects: ${e.message || e}`));
   }, []);
+
+  // Apply the context project once it arrives (it may be undefined on the
+  // first render). Never overrides a project the user picked by hand.
+  useEffect(() => {
+    if (!userPicked && contextProjectKey && projects.length > 0
+      && projects.some((p) => p.key === contextProjectKey) && projectKey !== contextProjectKey) {
+      setProjectKey(contextProjectKey);
+    }
+  }, [contextProjectKey, projects]);
 
   useEffect(() => {
     if (!projectKey) return;
@@ -89,7 +102,7 @@ const App = () => {
             label="Project"
             value={selectedProject}
             options={projectOptions}
-            onChange={(opt) => { if (opt) setProjectKey(opt.value); }}
+            onChange={(opt) => { if (opt) { setUserPicked(true); setProjectKey(opt.value); } }}
           />
         </Box>
         <Box>
