@@ -1,0 +1,115 @@
+modules:
+  jira:projectPage:
+    - key: shipcheck-project-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: ShipCheck
+  jira:issuePanel:
+    - key: shipcheck-issue-panel
+      resource: issue-panel
+      resolver:
+        function: resolver
+      render: native
+      title: ShipCheck
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:agent:
+    - key: shipcheck-agent
+      name: ShipCheck Agent
+      description: Ask whether a release is ready to ship, what is blocking it, and who is overloaded — answers come from live Jira data.
+      prompt: |
+        You are ShipCheck, a release-readiness assistant for software teams.
+        Answer questions about whether a release is ready to ship using ONLY the
+        results of your actions, which read live Jira data. Never invent issue
+        keys, dates, or numbers. If an action returns no data, say so plainly.
+        When asked about readiness, call get-release-readiness first and quote
+        its score, band, and reasons. When asked what is blocking a release,
+        call list-blockers and name the root blockers. When asked about workload,
+        call list-overloaded-assignees. Keep answers short, specific, and in the
+        user's language.
+      conversationStarters:
+        - Is our current release ready to ship?
+        - What is blocking this release?
+        - Who is overloaded on this project?
+      actions:
+        - get-release-readiness
+        - list-blockers
+        - list-overloaded-assignees
+  action:
+    - key: get-release-readiness
+      name: Get release readiness
+      function: getReadinessAction
+      actionVerb: GET
+      description: >
+        Returns the release-readiness score (0-100), band (On track / At risk /
+        Off track), and counts of done, blocked, overdue, unestimated and
+        unassigned issues for a Jira project, optionally scoped to one fix version.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example DEMO.
+        version:
+          title: Fix version (optional)
+          type: string
+          required: false
+          description: A fix version name to scope the readiness check, for example 1.0.
+    - key: list-blockers
+      name: List blockers
+      function: listBlockersAction
+      actionVerb: GET
+      description: >
+        Lists the open issues blocked by unfinished work in a Jira project,
+        with each blocker's chain depth and root blocker.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example DEMO.
+        version:
+          title: Fix version (optional)
+          type: string
+          required: false
+          description: A fix version name to scope the blocker list, for example 1.0.
+    - key: list-overloaded-assignees
+      name: List overloaded assignees
+      function: listOverloadedAction
+      actionVerb: GET
+      description: >
+        Lists assignees with more open work than the overload threshold
+        (more than 5 open issues or more than 20 story points) in a Jira project.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example DEMO.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: getReadinessAction
+      handler: index.getReadinessAction
+    - key: listBlockersAction
+      handler: index.listBlockersAction
+    - key: listOverloadedAction
+      handler: index.listOverloadedAction
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+  - key: issue-panel
+    path: src/frontend/issue-panel.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  # PLACEHOLDER ARI — replaced by `forge create` / `forge register` after `forge login`.
+  # Do not ship this id; the real app ARI is assigned when the app is registered.
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000

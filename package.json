@@ -1,0 +1,1 @@
+{"dependencies":{"@forge/api":"^8.5.1","@forge/react":"^12.6.0","@forge/resolver":"^2.0.2"},"description":"ShipCheck — Release Readiness & Dependency Radar for Jira (Codegeist 2026)","name":"shipcheck","private":true,"scripts":{"test":"node --test test/analyze.test.js"},"type":"module","version":"1.0.0"}
