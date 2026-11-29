@@ -24,6 +24,7 @@ export function normalizeIssue(raw) {
 
   return {
     key: raw.key,
+    id: raw.id || null, // numeric Jira id — needed for Teamwork Graph ARIs
     summary: f.summary || '',
     status: f.status?.name || 'Unknown',
     statusCategory: f.status?.statusCategory?.key || '',
@@ -51,7 +52,37 @@ export function isDone(issue) {
   return issue.statusCategory === 'done';
 }
 
-/** Issues this issue is blocked by (outward "blocks" link reversed, or inward "is blocked by"). */
+/**
+ * Teamwork Graph signal: fold release-context findings into a readiness
+ * verdict. Only fires when the graph positively found an owning team that has
+ * NO linked Confluence space — the release is not documented where the team
+ * works. No deduction when no team was found (empty graph results are
+ * ambiguous: they can also mean a scope the admin didn't grant), and no
+ * deduction when documentation IS linked. Deducts a flat 5 points, floor 0,
+ * and recomputes the band. Returns a new object; never mutates its input.
+ */
+export const GRAPH_DOCS_DEDUCTION = 5;
+
+export function applyGraphSignals(readiness, graph) {
+  if (!graph || !graph.available) return readiness;
+  const teams = graph.teams || [];
+  const spaces = graph.spaces || [];
+  if (teams.length === 0) return readiness;
+  if (spaces.some((s) => s.kind === 'confluence')) return readiness;
+  const score = Math.max(0, readiness.score - GRAPH_DOCS_DEDUCTION);
+  const band = score >= 80 ? 'On track' : score >= 55 ? 'At risk' : 'Off track';
+  const teamName = teams[0].displayName || 'the owning team';
+  return {
+    ...readiness,
+    score,
+    band,
+    graphDeduction: GRAPH_DOCS_DEDUCTION,
+    reasons: [
+      ...readiness.reasons,
+      `Owning team ${teamName} has no linked Confluence space — release documentation not found in Teamwork Graph (−${GRAPH_DOCS_DEDUCTION} pts).`,
+    ],
+  };
+}
 export function blockersOf(issue) {
   return issue.links.filter((l) => /blocked by/i.test(l.type));
 }

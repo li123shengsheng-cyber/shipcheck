@@ -36,7 +36,7 @@ export async function fetchProjects() {
   });
   if (!res.ok) throw new Error(`Failed to list projects (${res.status})`);
   const data = await res.json();
-  return (data.values || []).map((p) => ({ key: p.key, name: p.name, projectTypeKey: p.projectTypeKey }));
+  return (data.values || []).map((p) => ({ key: p.key, id: p.id || null, name: p.name, projectTypeKey: p.projectTypeKey }));
 }
 
 export async function fetchProjectVersions(projectKey) {

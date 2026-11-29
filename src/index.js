@@ -5,10 +5,12 @@
  *   Rovo agent actions (GET only, read live Jira data, no writes, no LLM calls).
  */
 import { makeResolver } from '@forge/resolver';
+import { asUser } from '@forge/api';
 import {
   computeReadiness, findBlockerChains, findStale,
-  workloadByAssignee, standupDigest, issueRisk,
+  workloadByAssignee, standupDigest, issueRisk, applyGraphSignals,
 } from './lib/analyze.js';
+import { fetchReleaseGraph } from './lib/graph.js';
 import {
   fetchProjects, fetchProjectVersions, fetchProjectIssues, fetchProjectIssueContext,
 } from './lib/jira.js';
@@ -23,18 +25,44 @@ export const handler = makeResolver({
 
   getVersions: async ({ payload }) => fetchProjectVersions(payload.projectKey),
 
-  getReadiness: async ({ payload }) => {
+  getReadiness: async ({ payload, context }) => {
     const { projectKey, version } = payload;
     const issues = await fetchProjectIssues(projectKey, version || '');
     const now = new Date();
+    const blockers = findBlockerChains(issues);
+    const readiness = computeReadiness(issues, now);
+    // Teamwork Graph release context (best-effort: a graph failure or a site
+    // without graph data never breaks the page). cloudId comes from the
+    // resolver invocation context, falling back to the frontend's product
+    // context; projectId is resolved from the project key.
+    let graph = null;
+    try {
+      const cloudId = (context && context.cloudId) || payload.cloudId || null;
+      let projectId = payload.projectId || null;
+      if (!projectId) {
+        const projects = await fetchProjects();
+        projectId = (projects.find((p) => p.key === projectKey) || {}).id || null;
+      }
+      if (cloudId && projectId) {
+        const byKey = new Map(issues.map((i) => [i.key, i]));
+        const blockedIssues = blockers.chains.slice(0, 3)
+          .map((c) => byKey.get(c.key))
+          .filter((i) => i && i.id)
+          .map((i) => ({ key: i.key, id: i.id }));
+        graph = await fetchReleaseGraph(asUser(), { cloudId, projectId, blockedIssues });
+      }
+    } catch (e) {
+      graph = { available: false, teams: [], spaces: [], members: [], workItemCount: null, goalsByIssue: {}, deploymentsByIssue: {}, pullRequestsByIssue: {}, errors: [e && e.message ? e.message : String(e)] };
+    }
     return {
       projectKey,
       version: version || null,
-      readiness: computeReadiness(issues, now),
-      blockers: findBlockerChains(issues),
+      readiness: applyGraphSignals(readiness, graph),
+      blockers,
       stale: findStale(issues, now),
       workload: workloadByAssignee(issues),
       digest: standupDigest(issues, now),
+      graph,
     };
   },
 
@@ -53,9 +81,54 @@ async function loadScope(payload) {
   return { projectKey, version: version || null, issues };
 }
 
-export async function getReadinessAction(payload) {
+export async function getReadinessAction(payload, context) {
   const { projectKey, version, issues } = await loadScope(payload);
   const r = computeReadiness(issues, new Date());
+  // Teamwork Graph summary (best-effort — the action works without it when
+  // the invocation context carries no cloudId).
+  let graph = null;
+  try {
+    const cloudId = (context && context.cloudId) || null;
+    let projectId = null;
+    if (cloudId) {
+      const projects = await fetchProjects();
+      projectId = (projects.find((p) => p.key === projectKey) || {}).id || null;
+    }
+    if (cloudId && projectId) {
+      const { chains } = findBlockerChains(issues);
+      const byKey = new Map(issues.map((i) => [i.key, i]));
+      const blockedIssues = chains.slice(0, 3)
+        .map((c) => byKey.get(c.key))
+        .filter((i) => i && i.id)
+        .map((i) => ({ key: i.key, id: i.id }));
+      const full = await fetchReleaseGraph(asUser(), { cloudId, projectId, blockedIssues });
+      const adjusted = applyGraphSignals(r, full);
+      graph = {
+        teams: (full.teams || []).map((t) => t.displayName).filter(Boolean),
+        confluenceSpaces: (full.spaces || []).filter((s) => s.kind === 'confluence').map((s) => s.name).filter(Boolean),
+        otherProjects: (full.spaces || []).filter((s) => s.kind === 'jira').map((s) => s.name).filter(Boolean),
+        docsLinked: (full.spaces || []).some((s) => s.kind === 'confluence'),
+        docsDeduction: adjusted.graphDeduction || 0,
+      };
+      return {
+        project: projectKey,
+        version,
+        score: adjusted.score,
+        band: adjusted.band,
+        total: adjusted.total,
+        done: adjusted.done,
+        open: adjusted.open,
+        blocked: adjusted.blocked,
+        overdue: adjusted.overdue,
+        unestimated: adjusted.unestimated,
+        unassigned: adjusted.unassigned,
+        reasons: adjusted.reasons,
+        graph,
+      };
+    }
+  } catch (e) {
+    graph = null; // graph is advisory only — never fail the action over it
+  }
   return {
     project: projectKey,
     version,
@@ -69,6 +142,7 @@ export async function getReadinessAction(payload) {
     unestimated: r.unestimated,
     unassigned: r.unassigned,
     reasons: r.reasons,
+    graph,
   };
 }
 

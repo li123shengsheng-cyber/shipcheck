@@ -27,8 +27,11 @@ modules:
         When asked about readiness, call get-release-readiness first and quote
         its score, band, and reasons. When asked what is blocking a release,
         call list-blockers and name the root blockers. When asked about workload,
-        call list-overloaded-assignees. Keep answers short, specific, and in the
-        user's language.
+        call list-overloaded-assignees. The readiness result also carries a
+        Teamwork Graph summary: name the owning team and say whether release
+        documentation is linked (a Confluence space) when asked about docs or
+        cross-team context. Keep answers short, specific, and in the user's
+        language.
       conversationStarters:
         - Is our current release ready to ship?
         - What is blocking this release?
@@ -107,6 +110,16 @@ permissions:
   scopes:
     - read:jira-work
     - read:jira-user
+    # Teamwork Graph (Preview) — release context: owning team, linked
+    # Confluence spaces, goals, deployments, pull requests. Read-only.
+    - read:graph:project:jira
+    - read:graph:issue:jira
+    - read:graph:team:atlassian
+    - read:graph:space:confluence
+    - read:graph:user:atlassian
+    - read:graph:goal:atlassian
+    - read:graph:deployment:external
+    - read:graph:pull-request:external
 app:
   runtime:
     name: nodejs24.x

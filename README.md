@@ -1,6 +1,6 @@
 # ShipCheck — Release Readiness & Dependency Radar for Jira
 
-**Codegeist 2026 entry** · Category: **Apps for Software Teams** · Bonus: **Best Agents (Rovo)**
+**Codegeist 2026 entry** · Category: **Apps for Software Teams** · Bonuses: **Best Agents (Rovo)** + **Best apps with Teamwork Graph integration**
 
 ShipCheck answers the question every team asks before a release: *are we actually ready to ship?*
 It reads live Jira data and computes a rules-based readiness score — no LLM, no paid
@@ -18,15 +18,29 @@ who is overloaded, what went stale, and a standup digest of the last 24 hours.
 - **Stale work**: open issues untouched for 7+ days.
 - **Standup digest**: completed / in-progress / blocked in the last 24 hours.
 - **Issue panel**: risk flags on any Jira issue — blockers, dependents, overdue, stale.
+- **Release context (Teamwork Graph)**: for the selected project, shows the
+  owning team, its members, linked Confluence spaces (the release's
+  documentation home) and other projects the team owns, plus — for the top
+  blocked issues — linked goals, deployments and pull requests. If an owning
+  team is found but has no linked Confluence space, the readiness score loses
+  5 points with an explicit reason. All graph reads are read-only curated
+  queries; a site without graph data (or without the graph scopes granted)
+  simply shows honest "not found" states and the score is unaffected.
 - **ShipCheck Agent (Rovo)**: ask "Is our release ready to ship?", "What is blocking
   this release?", "Who is overloaded?" — answered from live Jira data via three
-  read-only `GET` actions. No writes, no LLM calls from the app itself.
+  read-only `GET` actions. No writes, no LLM calls from the app itself. The
+  readiness action also reports the owning team and whether release
+  documentation is linked.
 
 ## Tech
 
 - Atlassian Forge, UI Kit 2 (`@forge/react`), runtime `nodejs24.x`
 - Modules: `jira:projectPage`, `jira:issuePanel`, `rovo:agent` + 3 `action` modules
-- Scopes: `read:jira-work`, `read:jira-user` (read-only)
+- Scopes: `read:jira-work`, `read:jira-user` (read-only) + Teamwork Graph
+  read-only scopes (`read:graph:project:jira`, `read:graph:issue:jira`,
+  `read:graph:team:atlassian`, `read:graph:space:confluence`,
+  `read:graph:user:atlassian`, `read:graph:goal:atlassian`,
+  `read:graph:deployment:external`, `read:graph:pull-request:external`)
 - Zero paid services. Zero external APIs. Story points read from `customfield_10016`
   (standard on Jira Software sites; treated as missing elsewhere).
 
@@ -39,12 +53,15 @@ forge register              # assigns the real app id (manifest holds a placehol
 forge deploy
 forge install --demo-site   # or: forge install  (pick your dev site)
 forge tunnel                # hot reload while developing
-npm test                    # 9 unit tests for the analysis logic (no Forge runtime needed)
+npm test                    # 18 unit tests for the analysis + graph logic (no Forge runtime needed)
 ```
 
 The demo site (`forge install --demo-site`) comes with seeded Jira data, so the
 dashboard works immediately — pick the seeded project and watch the score move as
-issues are completed or blocked.
+issues are completed or blocked. The Teamwork Graph section shows whatever the
+graph returns for that site: owning team, linked Confluence spaces, goals,
+deployments and pull requests — or honest "not found" states when the site has
+no graph data.
 
 ## Project layout
 
@@ -52,26 +69,32 @@ issues are completed or blocked.
 manifest.yml                  Forge modules, Rovo agent + actions, scopes
 src/index.js                  UI Kit resolver + Rovo action handlers
 src/lib/analyze.js            Pure analysis logic (readiness, chains, stale, workload, digest)
+src/lib/graph.js              Teamwork Graph access (curated queries, ARIs, result parsing)
 src/lib/jira.js               Jira REST access via @forge/api (asUser)
 src/frontend/index.jsx        Project page dashboard
 src/frontend/issue-panel.jsx  Per-issue risk panel
-test/analyze.test.js          Unit tests (node --test)
+test/analyze.test.js          Unit tests for the analysis logic (node --test)
+test/graph.test.js            Unit tests for the Teamwork Graph logic (node --test)
 ```
 
-## Verification status (2026-11-28)
+## Verification status (2026-11-29)
 
-- `npm test`: **9/9 pass**
-- `manifest.yml` validated against `@forge/manifest` JSON schema: **0 errors**
+- `npm test`: **18/18 pass** (9 analysis + 9 Teamwork Graph)
+- `forge lint`: **0 errors, 0 warnings** (1 approval: scope change triggers a
+  major version upgrade — acknowledged, v3.0.0)
 - Backend + both frontends bundle cleanly with esbuild (syntax + import check)
-- ⏳ Not yet run live: `forge deploy` / `forge install` / `forge tunnel` need
-  `forge login` (Atlassian account + API token) — blocked on browser login, see below.
+- Development v3.0.0 deployed; installed + upgraded on the demo site
+  (one-atlas-hxwk.atlassian.net, Jira + Confluence) with the new graph scopes
+  granted. Live UI verification of the Teamwork Graph section is in progress
+  (open the ShipCheck tab on the MOBL project).
+- Production: v2.0.0 live via the submitted install link; v3.0.0 production
+  deploy follows after the development verification passes.
 
-## Status / known blockers
+## Status / known notes
 
-- The app id in `manifest.yml` is a placeholder ARI; `forge register` replaces it.
-- Live testing on a dev site is pending the Atlassian account login, which requires
-  a browser step (create account at id.atlassian.com, create a Forge-scoped API
-  token, run `forge login`). A subagent cannot do the browser step.
+- Devpost submission (record 1324941) is SUBMITTED and editable until
+  2026-12-22 12:00 PT; the description is being updated to add the Teamwork
+  Graph integration once the development verification passes.
 
 ## License
 
