@@ -53,7 +53,7 @@ forge register              # assigns the real app id (manifest holds a placehol
 forge deploy
 forge install --demo-site   # or: forge install  (pick your dev site)
 forge tunnel                # hot reload while developing
-npm test                    # 18 unit tests for the analysis + graph logic (no Forge runtime needed)
+npm test                    # 26 unit tests for the analysis + graph logic (no Forge runtime needed)
 ```
 
 The demo site (`forge install --demo-site`) comes with seeded Jira data, so the
@@ -79,16 +79,20 @@ test/graph.test.js            Unit tests for the Teamwork Graph logic (node --te
 
 ## Verification status (2026-11-29)
 
-- `npm test`: **18/18 pass** (9 analysis + 9 Teamwork Graph)
+- `npm test`: **26/26 pass** (9 analysis + 17 Teamwork Graph)
 - `forge lint`: **0 errors, 0 warnings** (1 approval: scope change triggers a
   major version upgrade — acknowledged, v3.0.0)
 - Backend + both frontends bundle cleanly with esbuild (syntax + import check)
-- Development v3.0.0 deployed; installed + upgraded on the demo site
+- Development v4.11.0 deployed; installed + upgraded on the demo site
   (one-atlas-hxwk.atlassian.net, Jira + Confluence) with the new graph scopes
-  granted. Live UI verification of the Teamwork Graph section is in progress
-  (open the ShipCheck tab on the MOBL project).
-- Production: v2.0.0 live via the submitted install link; v3.0.0 production
-  deploy follows after the development verification passes.
+  granted. Live UI verification of the Teamwork Graph section PASSED
+  2026-11-29 17:06–17:07: a real team ("Mobile App Team") linked to the MOBL
+  project renders on the page with the −5 pt documentation deduction (score
+  27 → 22/100), and the Rovo agent's first readiness answer ends with the
+  one-line graph summary.
+- Production: **v3.0.0** live via the submitted install link (deployed
+  2026-11-29, same code as development v4.11.0 minus the temporary probe and
+  debug line).
 
 ## Status / known notes
 
