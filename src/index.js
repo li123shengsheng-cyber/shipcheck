@@ -5,15 +5,20 @@
  *   Rovo agent actions (GET only, read live Jira data, no writes, no LLM calls).
  */
 import { makeResolver } from '@forge/resolver';
-import { asUser } from '@forge/api';
+import { asUser, getAppContext } from '@forge/api';
 import {
   computeReadiness, findBlockerChains, findStale,
   workloadByAssignee, standupDigest, issueRisk, applyGraphSignals,
 } from './lib/analyze.js';
-import { fetchReleaseGraph } from './lib/graph.js';
+import { fetchReleaseGraph, resolveCloudId, buildGraphSummary } from './lib/graph.js';
 import {
   fetchProjects, fetchProjectVersions, fetchProjectIssues, fetchProjectIssueContext,
 } from './lib/jira.js';
+
+/** getAppContext() throws outside a Forge runtime; callers want null then. */
+function appContextSafe() {
+  try { return getAppContext(); } catch (e) { return null; }
+}
 
 // NOTE: use makeResolver (named export), NOT `new Resolver()` (default export).
 // The Forge function bundler resolves the default export of @forge/resolver to
@@ -32,12 +37,13 @@ export const handler = makeResolver({
     const blockers = findBlockerChains(issues);
     const readiness = computeReadiness(issues, now);
     // Teamwork Graph release context (best-effort: a graph failure or a site
-    // without graph data never breaks the page). cloudId comes from the
-    // resolver invocation context, falling back to the frontend's product
-    // context; projectId is resolved from the project key.
+    // without graph data never breaks the page). cloudId is resolved by the
+    // single canonical helper (invocation context → frontend payload →
+    // getAppContext installation contexts) so the page and the Rovo action
+    // query the same site; projectId is resolved from the project key.
     let graph = null;
     try {
-      const cloudId = (context && context.cloudId) || payload.cloudId || null;
+      const cloudId = resolveCloudId(context, payload, appContextSafe());
       let projectId = payload.projectId || null;
       if (!projectId) {
         const projects = await fetchProjects();
@@ -54,15 +60,17 @@ export const handler = makeResolver({
     } catch (e) {
       graph = { available: false, teams: [], spaces: [], members: [], workItemCount: null, goalsByIssue: {}, deploymentsByIssue: {}, pullRequestsByIssue: {}, errors: [e && e.message ? e.message : String(e)] };
     }
+    const adjustedReadiness = applyGraphSignals(readiness, graph);
     return {
       projectKey,
       version: version || null,
-      readiness: applyGraphSignals(readiness, graph),
+      readiness: adjustedReadiness,
       blockers,
       stale: findStale(issues, now),
       workload: workloadByAssignee(issues),
       digest: standupDigest(issues, now),
       graph,
+      graphSummary: buildGraphSummary(graph, adjustedReadiness.graphDeduction || 0),
     };
   },
 
@@ -85,10 +93,13 @@ export async function getReadinessAction(payload, context) {
   const { projectKey, version, issues } = await loadScope(payload);
   const r = computeReadiness(issues, new Date());
   // Teamwork Graph summary (best-effort — the action works without it when
-  // the invocation context carries no cloudId).
+  // no cloudId resolves). The result ALWAYS carries a one-line graphSummary
+  // so the agent states the graph finding in every readiness answer without
+  // being asked. cloudId uses the same canonical helper as the project page.
   let graph = null;
+  let adjusted = r;
   try {
-    const cloudId = (context && context.cloudId) || null;
+    const cloudId = resolveCloudId(context, payload, appContextSafe());
     let projectId = null;
     if (cloudId) {
       const projects = await fetchProjects();
@@ -102,7 +113,7 @@ export async function getReadinessAction(payload, context) {
         .filter((i) => i && i.id)
         .map((i) => ({ key: i.key, id: i.id }));
       const full = await fetchReleaseGraph(asUser(), { cloudId, projectId, blockedIssues });
-      const adjusted = applyGraphSignals(r, full);
+      adjusted = applyGraphSignals(r, full);
       graph = {
         teams: (full.teams || []).map((t) => t.displayName).filter(Boolean),
         confluenceSpaces: (full.spaces || []).filter((s) => s.kind === 'confluence').map((s) => s.name).filter(Boolean),
@@ -124,6 +135,7 @@ export async function getReadinessAction(payload, context) {
         unassigned: adjusted.unassigned,
         reasons: adjusted.reasons,
         graph,
+        graphSummary: buildGraphSummary(full, adjusted.graphDeduction || 0),
       };
     }
   } catch (e) {
@@ -143,6 +155,7 @@ export async function getReadinessAction(payload, context) {
     unassigned: r.unassigned,
     reasons: r.reasons,
     graph,
+    graphSummary: buildGraphSummary(null, 0),
   };
 }
 

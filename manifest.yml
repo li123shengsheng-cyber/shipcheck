@@ -27,11 +27,13 @@ modules:
         When asked about readiness, call get-release-readiness first and quote
         its score, band, and reasons. When asked what is blocking a release,
         call list-blockers and name the root blockers. When asked about workload,
-        call list-overloaded-assignees. The readiness result also carries a
-        Teamwork Graph summary: name the owning team and say whether release
-        documentation is linked (a Confluence space) when asked about docs or
-        cross-team context. Keep answers short, specific, and in the user's
-        language.
+        call list-overloaded-assignees. Every readiness answer MUST end with the
+        one-line Teamwork Graph summary from the action result (graphSummary):
+        name the owning team, say whether release documentation is linked (a
+        Confluence space), and state whether the −5 pt documentation deduction
+        was applied. Include that line even when the user did not ask about the
+        graph — it is part of the readiness verdict, not an optional extra.
+        Keep answers short, specific, and in the user's language.
       conversationStarters:
         - Is our current release ready to ship?
         - What is blocking this release?

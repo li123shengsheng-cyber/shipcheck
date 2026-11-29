@@ -20,8 +20,15 @@ const App = () => {
   // effect below (same pattern as the issue panel), not only at mount.
   const contextProjectKey = context?.extension?.project?.key || context?.extension?.projectKey || '';
   // The site's cloud ID (for Teamwork Graph ARIs) comes from the product
-  // context; the backend falls back to its own invocation context.
+  // context; the backend falls back to its own invocation context and to
+  // getAppContext(), so a missing frontend cloudId never breaks the graph.
   const cloudId = context?.cloudId || '';
+  // Gate the first readiness load on the product context being loaded:
+  // useProductContext is undefined on the first render, and a load fired
+  // before it arrives would send an empty cloudId. The effect below waits
+  // for it; the backend's getAppContext fallback covers the rare case where
+  // the context never carries a cloudId.
+  const contextLoaded = context !== undefined;
   const [projects, setProjects] = useState([]);
   const [projectKey, setProjectKey] = useState('');
   const [userPicked, setUserPicked] = useState(false);
@@ -65,12 +72,13 @@ const App = () => {
 
   useEffect(() => {
     if (!projectKey) return;
+    if (!contextLoaded) return; // wait for the product context (cloudId) before the first load
     setVersion('');
     invoke('getVersions', { projectKey })
       .then((v) => setVersions(v || []))
       .catch(() => setVersions([]));
     loadReadiness(projectKey, '');
-  }, [projectKey]);
+  }, [projectKey, contextLoaded]);
 
   const refresh = () => {
     if (!projectKey) return;
@@ -194,32 +202,41 @@ const App = () => {
 // Teamwork Graph section: owning team, linked Confluence spaces (the
 // release's documentation home), other projects the team owns, and — for the
 // top blocked issues — linked goals, deployments and pull requests. Every
-// empty state is an honest "not found in Teamwork Graph", never an error.
+// state states its conclusion plainly (team found or not, deduction applied
+// or not), and a graph error is shown discreetly instead of being swallowed.
 const renderGraphSection = (graph) => {
   if (!graph || !graph.available) {
-    return <Text>Teamwork Graph data is not available for this site (the graph may not be enabled, or the app was not granted its graph scopes).</Text>;
+    return (
+      <Stack space="space.100">
+        <Text>Teamwork Graph data is not available for this site (the graph may not be enabled, or the app was not granted its graph scopes) — no deduction applied.</Text>
+        {graph && graph.errors && graph.errors.length > 0 && (
+          <Text>Graph note: {graph.errors.join(' | ')}</Text>
+        )}
+      </Stack>
+    );
   }
   const teams = graph.teams || [];
   const spaces = graph.spaces || [];
   const confluence = spaces.filter((s) => s.kind === 'confluence');
   const otherProjects = spaces.filter((s) => s.kind === 'jira');
   const members = graph.members || [];
+  const teamNames = teams.map((t) => t.displayName || t.id).join(', ');
   const issueKeys = Object.keys(graph.goalsByIssue || {})
     .concat(Object.keys(graph.deploymentsByIssue || {}), Object.keys(graph.pullRequestsByIssue || {}))
     .filter((k, i, a) => a.indexOf(k) === i);
   return (
     <Stack space="space.100">
       {teams.length === 0
-        ? <Text>No owning team found for this project in Teamwork Graph.</Text>
+        ? <Text>No owning team found for this project in Teamwork Graph — no deduction applied (the graph could not confirm an owning team).</Text>
         : (
           <Text>
-            Owning team: {teams.map((t) => t.displayName || t.id).join(', ')}
+            Team found: {teamNames}
             {members.length > 0 ? ` (${members.length} member${members.length === 1 ? '' : 's'}: ${members.map((m) => m.name || m.id).slice(0, 8).join(', ')})` : ''}
+            {confluence.length === 0
+              ? ' — no linked Confluence space, so the readiness score above already includes a −5 pt deduction.'
+              : ' — documentation linked, no deduction.'}
           </Text>
         )}
-      {teams.length > 0 && confluence.length === 0 && (
-        <Text>⚠ No Confluence space is linked to the owning team — release documentation not found in Teamwork Graph (−5 pts).</Text>
-      )}
       {confluence.length > 0 && (
         <Text>📄 Linked Confluence spaces: {confluence.map((s) => `${s.name || s.key}${s.key ? ` (${s.key})` : ''}`).join(', ')}</Text>
       )}
@@ -228,6 +245,9 @@ const renderGraphSection = (graph) => {
       )}
       {graph.workItemCount !== null && graph.workItemCount !== undefined && (
         <Text>Teamwork Graph sees {graph.workItemCount} work item(s) in this project.</Text>
+      )}
+      {graph.errors && graph.errors.length > 0 && (
+        <Text>Graph note: {graph.errors.join(' | ')}</Text>
       )}
       {issueKeys.length === 0
         ? <Text>No goals, deployments or pull requests linked to the top blocked issues in Teamwork Graph.</Text>
